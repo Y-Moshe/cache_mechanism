@@ -25,36 +25,27 @@ import lombok.extern.slf4j.Slf4j;
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
-    private final CacheService cacheService;
 
     @Override
-    public SearchResult findByCriteria(SearchCriteria criteria, String cacheKey) {
+    public SearchResult findByCriteria(SearchCriteria criteria) {
         long startTime = System.currentTimeMillis();
 
-        SearchResult searchResult = new SearchResult();
-        List<Product> products = null;
-
-        if (cacheKey != null && cacheService.isCached(cacheKey)) {
-            products = cacheService.getFromCache(cacheKey);
-            searchResult.setSource("Cache");
-        } else {
-            products = productRepository.findByCriteria(criteria);
-            cacheService.saveToCache(cacheKey, products);
-            searchResult.setSource("Database");
-        }
+        SearchResult result = new SearchResult();
+        List<Product> products = productRepository.findByCriteria(criteria);
+        result.setSource("Database");
 
         if (products == null || products.isEmpty()) {
-            products = this.getFromExternalApi(criteria, cacheKey);
-            searchResult.setSource("External API");
+            products = this.getFromExternalApi(criteria);
+            result.setSource("External API");
         }
 
-        searchResult.setProducts(products);
-        searchResult.setTotal(products.size());
-        searchResult.setTimeTookInMS(System.currentTimeMillis() - startTime);
-        return searchResult;
+        result.setProducts(products);
+        result.setTotal(products.size());
+        result.setTimeTookInMS(System.currentTimeMillis() - startTime);
+        return result;
     }
 
-    private List<Product> getFromExternalApi(SearchCriteria criteria, String cacheKey) {
+    private List<Product> getFromExternalApi(SearchCriteria criteria) {
         List<Product> products = new ArrayList<>();
         Integer skip = criteria.getPage() * criteria.getLimit();
         String apiUrl = new StringBuffer("https://dummyjson.com/products")
@@ -82,7 +73,6 @@ public class ProductServiceImpl implements ProductService {
 
         // Handling caching & insert into database
         try {
-            cacheService.saveToCache(cacheKey, products);
             List<Product> newProducts = products.stream()
                     .filter(product -> !productRepository.existsById(product.getId()))
                     .toList();
